@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { X, FolderOpen, ChevronRight, ChevronLeft, Check } from "lucide-react";
+import { X, FolderOpen, ChevronRight, ChevronLeft, Check, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface Template {
@@ -56,6 +56,7 @@ export function CreateWorkspaceWizard({ onClose }: Props) {
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
   const [governance, setGovernance] = useState<"lenient" | "standard" | "strict">("standard");
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const handlePickFolder = async () => {
     try {
@@ -79,11 +80,13 @@ export function CreateWorkspaceWizard({ onClose }: Props) {
 
   const handleCreate = async () => {
     if (!name.trim() || !path.trim()) return;
+    setCreateError(null);
     try {
       await createWorkspace(name.trim(), path.trim(), selectedTemplate?.id);
       onClose();
     } catch (e) {
-      console.error(e);
+      const msg = e instanceof Error ? e.message : typeof e === "string" ? e : JSON.stringify(e);
+      setCreateError(msg);
     }
   };
 
@@ -225,6 +228,14 @@ export function CreateWorkspaceWizard({ onClose }: Props) {
           )}
         </div>
 
+        {/* Create error */}
+        {createError && (
+          <div className="mx-6 mb-2 flex items-start gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive border border-destructive/20">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>{createError}</span>
+          </div>
+        )}
+
         {/* Footer */}
         <div className="flex items-center justify-between border-t px-6 py-4">
           <Button
@@ -236,7 +247,7 @@ export function CreateWorkspaceWizard({ onClose }: Props) {
           </Button>
 
           {step < 3 ? (
-            <Button onClick={() => setStep((s) => (s + 1) as 2 | 3)} disabled={!canNext}>
+            <Button onClick={() => { setCreateError(null); setStep((s) => (s + 1) as 2 | 3); }} disabled={!canNext}>
               Next
               <ChevronRight className="h-4 w-4 ml-1" />
             </Button>

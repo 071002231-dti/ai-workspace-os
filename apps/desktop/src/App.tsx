@@ -29,7 +29,7 @@ function App() {
     );
   }
 
-  if (!isInitialized || error) {
+  if (!isInitialized) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="text-center max-w-md p-6">
