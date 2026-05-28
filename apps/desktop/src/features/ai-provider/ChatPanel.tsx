@@ -5,8 +5,16 @@ import { useArtifactStore } from "@/stores/artifactStore";
 import { useTerminalStore } from "@/stores/terminalStore";
 import { Button } from "@/components/ui/Button";
 import { type ChatMessage } from "@/lib/tauri";
-import { Send, Loader2, Bot, User, AlertCircle, LogOut, RefreshCw } from "lucide-react";
+import { Send, Loader2, Bot, User, AlertCircle, LogOut, RefreshCw, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { WorkflowPhase } from "@/types";
+
+const PHASE_ORDER: WorkflowPhase[] = ["discuss", "plan", "execute", "verify", "ship"];
+
+function nextPhaseAfter(phase: WorkflowPhase): WorkflowPhase | null {
+  const idx = PHASE_ORDER.indexOf(phase);
+  return idx >= 0 && idx < PHASE_ORDER.length - 1 ? PHASE_ORDER[idx + 1] : null;
+}
 
 interface Message extends ChatMessage {
   id: string;
@@ -37,7 +45,7 @@ Be brief. This summary will be injected as context in the next session.`;
 
 export function ChatPanel() {
   const { invoke, isLoading, isConfigured, error, clearError } = useAIProviderStore();
-  const { currentWorkspace, currentPhase } = useWorkspaceStore();
+  const { currentWorkspace, currentPhase, setCurrentPhase } = useWorkspaceStore();
   const { artifacts, saveArtifact, loadArtifacts } = useArtifactStore();
   const { addEntry } = useTerminalStore();
 
@@ -45,6 +53,7 @@ export function ChatPanel() {
   const [input, setInput] = useState("");
   const [isEndingSession, setIsEndingSession] = useState(false);
   const [contextLoaded, setContextLoaded] = useState(false);
+  const [sessionEnded, setSessionEnded] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -181,18 +190,28 @@ Be concise, actionable, and technical.`;
         content: stateContent,
       });
 
-      addEntry("system", "Session summary saved to STATE.md", "chat");
+      // Save per-phase archive artifact
+      await saveArtifact({
+        workspaceId: currentWorkspace.id,
+        name: `${currentPhase}-summary.md`,
+        type: currentPhase,
+        path: `${currentWorkspace.path}/.planning/${currentPhase}-summary.md`,
+        content: stateContent,
+      });
 
-      // Show summary in chat as system message
+      addEntry("system", `Session summary saved — ${currentPhase}-summary.md created`, "chat");
+
       setMessages((prev) => [
         ...prev,
         {
           id: crypto.randomUUID(),
           role: "assistant",
-          content: `✓ Session ended. Summary saved to STATE.md.\n\n${summary}`,
+          content: `✓ Session ended. Summary saved.\n\n${summary}`,
           timestamp: now,
         },
       ]);
+
+      setSessionEnded(true);
     } catch (e) {
       addEntry("error", `Failed to end session: ${e}`, "chat");
     } finally {
@@ -200,9 +219,20 @@ Be concise, actionable, and technical.`;
     }
   };
 
+  const handleAdvancePhase = async () => {
+    const next = nextPhaseAfter(currentPhase);
+    if (!next) return;
+    setSessionEnded(false);
+    await setCurrentPhase(next);
+    setMessages([]);
+    setContextLoaded(false);
+    loadContext();
+  };
+
   const handleNewSession = () => {
     setMessages([]);
     setContextLoaded(false);
+    setSessionEnded(false);
     loadContext();
     addEntry("system", "New session started — context reloaded", "chat");
   };
@@ -338,6 +368,25 @@ Be concise, actionable, and technical.`;
 
         <div ref={bottomRef} />
       </div>
+
+      {/* Advance-phase banner */}
+      {sessionEnded && nextPhaseAfter(currentPhase) && (
+        <div className="mx-4 mb-2 flex items-center justify-between rounded-md bg-primary/10 border border-primary/20 px-3 py-2 text-sm">
+          <span>
+            Phase <strong className="capitalize">{currentPhase}</strong> selesai.
+            Lanjut ke <strong className="capitalize">{nextPhaseAfter(currentPhase)}</strong>?
+          </span>
+          <div className="flex items-center gap-2 shrink-0 ml-3">
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setSessionEnded(false)}>
+              Tetap di sini
+            </Button>
+            <Button size="sm" className="h-7 text-xs gap-1" onClick={handleAdvancePhase}>
+              <ArrowRight className="h-3 w-3" />
+              {nextPhaseAfter(currentPhase)}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Error */}
       {error && (

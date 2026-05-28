@@ -8,6 +8,9 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { cn, formatDate } from "@/lib/utils";
 
+const PHASE_FILTERS = ["all", "discuss", "plan", "execute", "verify", "ship", "state", "context"] as const;
+type PhaseFilter = typeof PHASE_FILTERS[number];
+
 export function ArtifactPanel() {
   const { currentWorkspace } = useWorkspaceStore();
   const {
@@ -22,6 +25,7 @@ export function ArtifactPanel() {
   } = useArtifactStore();
 
   const [localQuery, setLocalQuery] = useState("");
+  const [phaseFilter, setPhaseFilter] = useState<PhaseFilter>("all");
 
   useEffect(() => {
     if (currentWorkspace) {
@@ -37,7 +41,10 @@ export function ArtifactPanel() {
     }
   };
 
-  const displayArtifacts = searchQuery ? searchResults.map((r) => r.artifact) : artifacts;
+  const baseArtifacts = searchQuery ? searchResults.map((r) => r.artifact) : artifacts;
+  const displayArtifacts = phaseFilter === "all"
+    ? baseArtifacts
+    : baseArtifacts.filter((a) => a.type === phaseFilter);
 
   return (
     <div className="flex h-full gap-4">
@@ -57,6 +64,24 @@ export function ArtifactPanel() {
           <Button variant="outline" size="icon" onClick={handleSearch}>
             <Search className="h-4 w-4" />
           </Button>
+        </div>
+
+        {/* Phase filter pills */}
+        <div className="flex flex-wrap gap-1">
+          {PHASE_FILTERS.map((f) => (
+            <button
+              key={f}
+              onClick={() => setPhaseFilter(f)}
+              className={cn(
+                "rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors capitalize",
+                phaseFilter === f
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
+              )}
+            >
+              {f}
+            </button>
+          ))}
         </div>
 
         <div className="space-y-2">

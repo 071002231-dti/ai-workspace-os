@@ -25,6 +25,9 @@ export interface Artifact {
 export type ArtifactType =
   | "discuss"
   | "plan"
+  | "execute"
+  | "verify"
+  | "ship"
   | "research"
   | "execution"
   | "verification"
