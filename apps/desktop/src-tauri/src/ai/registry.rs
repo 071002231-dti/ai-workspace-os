@@ -1,5 +1,6 @@
 use super::anthropic::AnthropicProvider;
 use super::gemini::GeminiProvider;
+use super::ollama::OllamaProvider;
 use super::provider::{AIProvider, ProviderInfo};
 use std::collections::HashMap;
 
@@ -17,6 +18,10 @@ impl ProviderRegistry {
         providers.insert(
             "anthropic".to_string(),
             Box::new(AnthropicProvider::new()) as Box<dyn AIProvider>,
+        );
+        providers.insert(
+            "ollama".to_string(),
+            Box::new(OllamaProvider::new()) as Box<dyn AIProvider>,
         );
         Self { providers }
     }

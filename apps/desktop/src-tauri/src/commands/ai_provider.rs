@@ -260,6 +260,13 @@ pub async fn invoke_gemini(
 // Multi-provider commands
 
 use crate::ai::{ProviderRegistry, AIRequest, Message as AIMessage, ProviderInfo};
+use crate::ai::ollama::fetch_ollama_models;
+
+#[tauri::command]
+pub async fn get_ollama_models(base_url: Option<String>) -> Result<Vec<String>, String> {
+    let url = base_url.unwrap_or_else(|| "http://localhost:11434".to_string());
+    fetch_ollama_models(&url).await
+}
 
 #[tauri::command]
 pub fn get_available_providers(

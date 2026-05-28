@@ -51,6 +51,7 @@ pub fn run() {
             commands::ai_provider::save_ai_config,
             commands::ai_provider::get_ai_config,
             commands::ai_provider::get_ai_config_by_provider,
+            commands::ai_provider::get_ollama_models,
             commands::session::create_session,
             commands::session::end_session,
             commands::session::list_sessions,

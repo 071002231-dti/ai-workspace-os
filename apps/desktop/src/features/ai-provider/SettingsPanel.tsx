@@ -3,7 +3,7 @@ import { useAIProviderStore } from "@/stores/aiProviderStore";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { CheckCircle, XCircle, Loader2, Eye, EyeOff, Sparkles } from "lucide-react";
+import { CheckCircle, XCircle, Loader2, Eye, EyeOff, Sparkles, RefreshCw } from "lucide-react";
 
 export function SettingsPanel() {
   const {
@@ -17,14 +17,17 @@ export function SettingsPanel() {
     detectProvider,
     validateApiKey,
     getModels,
+    getOllamaModels,
     invoke,
     clearError,
   } = useAIProviderStore();
 
   const [selectedProvider, setSelectedProvider] = useState("gemini");
   const [apiKey, setApiKey] = useState("");
+  const [ollamaBaseUrl, setOllamaBaseUrl] = useState("http://localhost:11434");
   const [selectedModel, setSelectedModel] = useState("");
   const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [fetchingModels, setFetchingModels] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [testStatus, setTestStatus] = useState<"idle" | "testing" | "ok" | "fail">("idle");
   const [testMessage, setTestMessage] = useState("");
@@ -41,26 +44,38 @@ export function SettingsPanel() {
   useEffect(() => {
     if (config) {
       setSelectedProvider(config.provider);
-      setApiKey(config.apiKey);
+      if (config.provider === "ollama") {
+        setOllamaBaseUrl(config.apiKey || "http://localhost:11434");
+        setApiKey("");
+      } else {
+        setApiKey(config.apiKey);
+      }
       setSelectedModel(config.model);
-      loadModels(config.provider);
+      loadModels(config.provider, config.provider === "ollama" ? config.apiKey : undefined);
     } else {
-      // Load models for default provider
       loadModels("gemini");
     }
   }, [config]);
 
-  const loadModels = async (provider: string) => {
-    const models = await getModels(provider);
-    setAvailableModels(models);
-    if (models.length > 0 && !selectedModel) {
-      setSelectedModel(models[0]);
+  const loadModels = async (provider: string, ollamaUrl?: string) => {
+    if (provider === "ollama") {
+      setFetchingModels(true);
+      const models = await getOllamaModels(ollamaUrl ?? ollamaBaseUrl);
+      setFetchingModels(false);
+      setAvailableModels(models);
+      if (models.length > 0) setSelectedModel(models[0]);
+    } else {
+      const models = await getModels(provider);
+      setAvailableModels(models);
+      if (models.length > 0 && !selectedModel) setSelectedModel(models[0]);
     }
   };
 
   const handleProviderChange = async (provider: string) => {
     setSelectedProvider(provider);
     setSelectedModel("");
+    setAvailableModels([]);
+    if (provider !== "ollama") setApiKey("");
     await loadModels(provider);
   };
 
@@ -84,21 +99,25 @@ export function SettingsPanel() {
     await loadModels(suggestedProvider);
   };
 
+  // For Ollama the "key" stored in DB is the base URL
+  const effectiveKey = selectedProvider === "ollama" ? ollamaBaseUrl : apiKey;
+
   const handleSave = async () => {
     clearError();
     setSaved(false);
     setSaving(true);
 
     try {
-      // Validate API key first
-      const isValid = await validateApiKey(selectedProvider, apiKey);
-      if (!isValid) {
-        alert("Invalid API key format. Please check and try again.");
-        setSaving(false);
-        return;
+      if (selectedProvider !== "ollama") {
+        const isValid = await validateApiKey(selectedProvider, apiKey);
+        if (!isValid) {
+          alert("Invalid API key format. Please check and try again.");
+          setSaving(false);
+          return;
+        }
       }
 
-      await saveConfig(selectedProvider, apiKey, selectedModel);
+      await saveConfig(selectedProvider, effectiveKey, selectedModel);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (e) {
@@ -112,17 +131,19 @@ export function SettingsPanel() {
     setTestStatus("testing");
     setTestMessage("");
     try {
-      const isValid = await validateApiKey(selectedProvider, apiKey);
-      if (!isValid) {
-        setTestStatus("fail");
-        setTestMessage(
-          selectedProvider === "anthropic"
-            ? "Invalid API key format. Use a key from console.anthropic.com that starts with sk-ant-. A Claude.ai subscription does not provide API access."
-            : "Invalid API key format. Please check and try again."
-        );
-        return;
+      if (selectedProvider !== "ollama") {
+        const isValid = await validateApiKey(selectedProvider, apiKey);
+        if (!isValid) {
+          setTestStatus("fail");
+          setTestMessage(
+            selectedProvider === "anthropic"
+              ? "Invalid API key format. Use a key from console.anthropic.com that starts with sk-ant-. A Claude.ai subscription does not provide API access."
+              : "Invalid API key format. Please check and try again."
+          );
+          return;
+        }
       }
-      await saveConfig(selectedProvider, apiKey, selectedModel);
+      await saveConfig(selectedProvider, effectiveKey, selectedModel);
       const reply = await invoke([{ role: "user", content: "Say hello in one sentence." }]);
       setTestStatus("ok");
       setTestMessage(reply);
@@ -177,39 +198,56 @@ export function SettingsPanel() {
             </select>
           </div>
 
-          {/* API Key */}
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">API Key</label>
-            <div className="relative">
+          {/* Ollama: Base URL field */}
+          {selectedProvider === "ollama" ? (
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Ollama Base URL</label>
               <Input
-                type={showKey ? "text" : "password"}
-                placeholder={selectedProvider === "anthropic" ? "sk-ant-..." : "AIza..."}
-                value={apiKey}
-                onChange={(e) => handleApiKeyChange(e.target.value)}
-                className="pr-10 font-mono text-sm"
+                type="text"
+                placeholder="http://localhost:11434"
+                value={ollamaBaseUrl}
+                onChange={(e) => setOllamaBaseUrl(e.target.value)}
+                className="font-mono text-sm"
               />
-              <button
-                type="button"
-                onClick={() => setShowKey((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
+              <p className="text-xs text-muted-foreground">
+                Default: <span className="font-mono">http://localhost:11434</span>. Make sure Ollama is running (<span className="font-mono">ollama serve</span>).
+              </p>
             </div>
-            {selectedProvider === "anthropic" ? (
-              <p className="text-xs text-muted-foreground">
-                Requires an API key from{" "}
-                <span className="text-primary">console.anthropic.com</span>{" "}
-                (starts with <span className="font-mono">sk-ant-</span>).{" "}
-                A Claude.ai subscription does not give API access.
-              </p>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Get your key at{" "}
-                <span className="text-primary">{providerUrls[selectedProvider] || "provider website"}</span>
-              </p>
-            )}
-          </div>
+          ) : (
+            /* API Key for cloud providers */
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">API Key</label>
+              <div className="relative">
+                <Input
+                  type={showKey ? "text" : "password"}
+                  placeholder={selectedProvider === "anthropic" ? "sk-ant-..." : "AIza..."}
+                  value={apiKey}
+                  onChange={(e) => handleApiKeyChange(e.target.value)}
+                  className="pr-10 font-mono text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              {selectedProvider === "anthropic" ? (
+                <p className="text-xs text-muted-foreground">
+                  Requires an API key from{" "}
+                  <span className="text-primary">console.anthropic.com</span>{" "}
+                  (starts with <span className="font-mono">sk-ant-</span>).{" "}
+                  A Claude.ai subscription does not give API access.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Get your key at{" "}
+                  <span className="text-primary">{providerUrls[selectedProvider] || "provider website"}</span>
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Auto-detection Suggestion */}
           {showSuggestion && (
@@ -231,19 +269,36 @@ export function SettingsPanel() {
 
           {/* Model selector */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium">Model</label>
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium">Model</label>
+              {selectedProvider === "ollama" && (
+                <button
+                  type="button"
+                  onClick={() => loadModels("ollama")}
+                  disabled={fetchingModels}
+                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3 w-3 ${fetchingModels ? "animate-spin" : ""}`} />
+                  {fetchingModels ? "Fetching…" : "Refresh"}
+                </button>
+              )}
+            </div>
             <select
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               disabled={!selectedProvider || availableModels.length === 0}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
             >
-              {availableModels.length > 0 ? (
+              {fetchingModels ? (
+                <option value="">Fetching models from Ollama…</option>
+              ) : availableModels.length > 0 ? (
                 availableModels.map((model) => (
                   <option key={model} value={model}>
                     {model}
                   </option>
                 ))
+              ) : selectedProvider === "ollama" ? (
+                <option value="">No models found — run `ollama pull &lt;model&gt;`</option>
               ) : (
                 <option value="">Loading models...</option>
               )}
@@ -255,12 +310,16 @@ export function SettingsPanel() {
 
           {/* Actions */}
           <div className="flex gap-2 pt-1">
-            <Button onClick={handleSave} disabled={saving || isLoading || !apiKey || !selectedModel} size="sm">
+            <Button
+              onClick={handleSave}
+              disabled={saving || isLoading || (!effectiveKey && selectedProvider !== "ollama") || !selectedModel}
+              size="sm"
+            >
               {saved ? "Saved!" : saving ? "Saving..." : "Save"}
             </Button>
             <Button
               onClick={handleTest}
-              disabled={isLoading || !apiKey || !selectedModel}
+              disabled={isLoading || !selectedModel || (selectedProvider === "ollama" ? !ollamaBaseUrl : !apiKey)}
               variant="outline"
               size="sm"
             >

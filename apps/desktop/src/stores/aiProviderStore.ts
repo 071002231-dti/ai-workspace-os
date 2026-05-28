@@ -35,6 +35,7 @@ interface AIProviderState {
   detectProvider: (apiKey: string) => Promise<string | null>;
   validateApiKey: (provider: string, apiKey: string) => Promise<boolean>;
   getModels: (provider: string) => Promise<string[]>;
+  getOllamaModels: (baseUrl?: string) => Promise<string[]>;
   invoke: (messages: ChatMessage[], systemPrompt?: string, workspaceId?: string, phase?: string) => Promise<string>;
   clearError: () => void;
 }
@@ -115,6 +116,15 @@ export const useAIProviderStore = create<AIProviderState>((set, get) => ({
   getModels: async (provider: string) => {
     try {
       return await invoke<string[]>("get_provider_models", { provider });
+    } catch (error) {
+      set({ error: String(error) });
+      return [];
+    }
+  },
+
+  getOllamaModels: async (baseUrl?: string) => {
+    try {
+      return await invoke<string[]>("get_ollama_models", { baseUrl: baseUrl ?? null });
     } catch (error) {
       set({ error: String(error) });
       return [];
