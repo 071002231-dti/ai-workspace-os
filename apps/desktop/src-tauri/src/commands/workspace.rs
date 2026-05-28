@@ -79,6 +79,22 @@ pub fn create_workspace(
     let now = Utc::now().to_rfc3339();
     let current_phase = "discuss".to_string();
 
+    // Check if path is already used by another workspace
+    let path_taken: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM workspaces WHERE path = ?1",
+            params![path],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap_or(0) > 0;
+
+    if path_taken {
+        return Err(format!(
+            "Folder \"{}\" is already used by another workspace. Pick a different folder.",
+            path
+        ));
+    }
+
     conn.execute(
         "INSERT INTO workspaces (id, name, path, template, current_phase, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
