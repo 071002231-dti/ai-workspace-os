@@ -14,8 +14,10 @@ Discuss → Plan → Execute → Verify → Ship
 
 **Key Features**:
 - ✅ Phase-based workflow (no more scattered AI conversations)
-- ✅ Multi-provider AI support (Gemini + Anthropic Claude)
+- ✅ Multi-provider AI support (Gemini + Anthropic Claude + **Ollama lokal**)
+- ✅ Artifact per-fase — setiap End Session menyimpan `{fase}-summary.md`
 - ✅ Artifact versioning (track all AI-generated code)
+- ✅ Artifact phase filter (filter by discuss/plan/execute/verify/ship)
 - ✅ Automated verification (lint, typecheck, test, build)
 - ✅ Snapshot & restore (time-travel for your project)
 - ✅ Git integration (auto-commit on phase transitions)
@@ -61,21 +63,44 @@ Before creating a workspace, configure your AI provider:
    - **Google Gemini** (fast, good for prototyping)
    - **Anthropic Claude** (high quality, best for complex tasks)
 
-3. **Get API Key**:
-   - **Gemini**: Visit https://aistudio.google.com → Create API Key
-   - **Anthropic**: Visit https://console.anthropic.com → Create API Key
+3. **Get API Key / Setup**:
+
+   | Provider | Cara mendapatkan | Catatan |
+   |---|---|---|
+   | **Gemini** | https://aistudio.google.com | Free tier tersedia |
+   | **Anthropic** | https://console.anthropic.com | Butuh top-up kredit API — **bukan** akun Claude.ai subscription |
+   | **Ollama** | `brew install ollama` | Gratis, offline, jalan di komputer sendiri |
 
 4. **Configure in App**:
+
+   **Gemini / Anthropic:**
    ```
-   Provider: [Select Gemini or Anthropic]
-   API Key: [Paste your key]
-   Model: [Choose model - e.g., gemini-2.0-flash or claude-sonnet-4-5]
+   Provider: [Gemini atau Anthropic]
+   API Key:  [Paste key — Gemini: AIza..., Anthropic: sk-ant-...]
+   Model:    [Pilih dari dropdown]
+   → Klik "Test connection" → Save
+   ```
+
+   **Ollama (Local LLM):**
+   ```
+   Provider:  Ollama (Local)
+   Base URL:  http://localhost:11434  (default)
+   → Klik "Refresh" untuk load model yang terinstall
+   → Pilih model (qwen2.5, deepseek-r1, llama3.2, dll)
+   → Klik "Test connection" → Save
+   ```
+
+   Setup Ollama pertama kali:
+   ```bash
+   brew install ollama          # install
+   ollama pull qwen2.5          # download model (~4.7 GB)
+   ollama serve                 # jalankan server
    ```
 
 5. **Test Connection**:
-   - Click "Test connection"
-   - Should see AI response
-   - Config auto-saves on success
+   - Klik "Test connection"
+   - Harus ada respons AI
+   - Config tersimpan otomatis jika sukses
 
 **✅ You're ready to create workspaces!**
 
@@ -160,16 +185,24 @@ Click **"Create Workspace"** button:
    - Architecture.md
    - TechStack.md
 
-### When Ready:
+### When Ready (2 cara):
 
-Click **"Move to Plan"** (top phase rail)
+**Cara 1 — End Session (Recommended)**:
+1. Klik tombol **"End Session"** (ikon logout, pojok kanan chat)
+2. AI generate ringkasan → disimpan ke `STATE.md` & `discuss-summary.md`
+3. Muncul banner: *"Phase discuss selesai. Lanjut ke plan?"*
+4. Klik **"→ plan"** → fase berpindah otomatis
+
+**Cara 2 — Klik langsung di phase rail**:
+- Klik fase **"Plan"** di bar atas (tampil dengan ring biru)
 
 **✅ Transition: Discuss → Plan**
 
 **What happens automatically**:
-- ✅ Session created (audit trail)
 - ✅ Snapshot created (state backup)
 - ✅ Git commit (if initialized)
+- ✅ Session baru dimulai
+- ✅ Konteks dari STATE.md dimuat ke sesi berikutnya
 
 ---
 
@@ -206,19 +239,19 @@ Click **"Move to Plan"** (top phase rail)
 ### View Planning Artifacts:
 
 1. Go to **Artifacts panel**
-2. Filter by phase: "Plan"
-3. See all planning documents
+2. Klik filter pill **"plan"**
+3. Lihat `plan-summary.md` dan dokumen lain dari fase ini
 
 ### When Ready:
 
-Click **"Move to Execute"** (phase rail)
+**End Session** → klik **"→ execute"** di banner, atau klik fase **Execute** di phase rail.
 
 **✅ Transition: Plan → Execute**
 
 **What happens automatically**:
-- ✅ New session started
 - ✅ Snapshot created
 - ✅ Git commit ("Complete plan phase")
+- ✅ New session started dengan konteks dari plan
 
 ---
 
@@ -279,14 +312,15 @@ Click **"Move to Execute"** (phase rail)
 
 ### When Ready:
 
-Click **"Move to Verify"** (phase rail)
+**End Session** → klik **"→ verify"** di banner, atau klik fase **Verify** di phase rail.
 
 **✅ Transition: Execute → Verify**
 
 **What happens automatically**:
-- ✅ New session started
+- ✅ `execute-summary.md` disimpan sebagai artifact
 - ✅ Snapshot created
 - ✅ Git commit ("Complete execute phase")
+- ✅ New session started
 
 ---
 
@@ -343,14 +377,15 @@ Click **"Move to Verify"** (phase rail)
 
 ### When Ready:
 
-Click **"Move to Ship"** (phase rail)
+**End Session** → klik **"→ ship"** di banner, atau klik fase **Ship** di phase rail.
 
 **✅ Transition: Verify → Ship**
 
 **What happens automatically**:
-- ✅ New session started
+- ✅ `verify-summary.md` disimpan sebagai artifact
 - ✅ Snapshot created
 - ✅ Git commit ("Complete verify phase")
+- ✅ New session started
 
 ---
 
@@ -485,21 +520,29 @@ You can:
 
 ### Phase Rail (Top)
 
-Shows current phase and allows quick navigation:
+Menampilkan fase saat ini. **Bisa diklik** untuk navigasi:
+
 ```
-[Discuss] → [Plan] → [Execute] → [Verify] → [Ship]
-   (active)   (next)    (locked)   (locked)  (locked)
+[✓ Discuss] → [Plan] → [Execute] → [Verify] → [Ship]
+  (hijau)      (ring)   (disabled)  (disabled) (disabled)
 ```
 
-Click any unlocked phase to jump there.
+| State | Tampilan | Aksi |
+|---|---|---|
+| Fase selesai | Hijau | Klik → kembali ke fase itu |
+| Fase berikutnya | Abu ring biru | Klik → maju ke fase itu |
+| Fase belum tiba | Abu transparan | Disabled, tidak bisa diklik |
+
+> **Tip**: Fase berikutnya juga bisa diakses via banner setelah End Session.
 
 ### Sidebar Panels
 
 **Chat Panel**:
 - AI conversation interface
-- Message history
-- Send button
-- Context aware (knows current phase)
+- Message history per sesi
+- Context aware (tahu fase saat ini + STATE.md sebelumnya)
+- **New** — reload konteks dari STATE.md
+- **End Session** — simpan ringkasan → muncul banner pindah fase
 
 **Planning Panel**:
 - Task breakdown
@@ -507,9 +550,10 @@ Click any unlocked phase to jump there.
 - Checklist interface
 
 **Artifacts Panel**:
-- List all AI-generated content
-- Search & filter
-- Version history
+- List semua AI-generated content
+- **Filter fase**: pill All | discuss | plan | execute | verify | ship | state | context
+- Search by filename atau konten
+- Version history per artifact
 - Export options
 
 **Verification Panel**:
@@ -727,9 +771,10 @@ Backup AI-generated content:
 ```
 1. Check Settings → AI Provider
 2. Test connection
-3. Verify API key valid
-4. Check internet connection
-5. Try different model
+3. Gemini/Anthropic: pastikan API key valid (bukan subscription)
+4. Anthropic 401: butuh API key dari console.anthropic.com + saldo kredit
+5. Ollama: pastikan `ollama serve` berjalan, klik Refresh model
+6. Coba model berbeda
 ```
 
 ### Issue: Verification fails
@@ -755,12 +800,29 @@ Backup AI-generated content:
 ### Issue: Artifacts not appearing
 **Solution**:
 ```
-1. Check if AI actually generated content
-2. Refresh Artifacts panel
-3. Check database:
-   sqlite3 ~/Library/"Application Support"/com.aiworkspaceos.app/aiworkspace.db
-   SELECT COUNT(*) FROM artifacts;
+1. Cek filter fase di Artifacts panel — mungkin ter-filter
+2. Klik pill "All" untuk lihat semua artifact
+3. Check if AI actually generated content
 4. Re-ask AI to generate
+5. Check database:
+   sqlite3 ~/Library/"Application Support"/com.aiworkspaceos.app/aiworkspace.db
+   SELECT name, type FROM artifacts;
+```
+
+### Issue: Workspace gagal dibuat (duplicate path)
+**Solution**:
+```
+Pesan: "Folder ... is already used by another workspace"
+→ Pilih folder yang berbeda
+→ Atau buka workspace yang sudah ada dari halaman utama
+```
+
+### Issue: Fase tidak bisa di-klik
+**Solution**:
+```
+Hanya fase berikutnya (satu tingkat) yang bisa diklik.
+Untuk skip lebih dari satu fase, maju bertahap satu per satu.
+Fase yang sudah selesai (hijau) bisa diklik untuk kembali.
 ```
 
 ---
@@ -789,14 +851,9 @@ Backup AI-generated content:
 - ✅ Conversations stay on device
 
 **API Calls**:
-- AI providers (Gemini/Anthropic) receive:
-  - Your messages
-  - Conversation context
-  - System prompts
-- They do NOT see:
-  - Your local files
-  - Database content
-  - Other workspaces
+- Gemini/Anthropic (cloud): menerima pesan, konteks, system prompt
+- **Ollama (local)**: semua request ke `localhost` — tidak ada data keluar ke internet
+- Provider tidak melihat: file lokal, konten database, workspace lain
 
 ---
 
@@ -1017,6 +1074,21 @@ You now know how to:
 
 ---
 
-**Last Updated**: May 26, 2026
-**Version**: 1.0
-**App Version**: v0.1.0 (Tauri 2.0)
+**Last Updated**: May 29, 2026
+**Version**: 1.2
+**App Version**: v0.2.0 (Tauri 2.0)
+
+### Changelog
+
+**v1.2 — May 29, 2026**
+- Tambah provider Ollama (local LLM: Llama, Qwen, DeepSeek)
+- Fix Anthropic 401 — klarifikasi subscription vs API key
+- Phase rail sekarang bisa diklik (maju/mundur antar fase)
+- End Session menampilkan banner "Lanjut ke fase berikutnya?"
+- Artifact per-fase: `{fase}-summary.md` disimpan tiap End Session
+- Filter artifact by fase (pill filter di Artifacts panel)
+- Fix error workspace dengan path yang sama (pesan lebih jelas)
+- Fix "Failed to initialize" muncul saat workspace creation gagal
+
+**v1.0 — May 26, 2026**
+- Initial release dengan Gemini + Anthropic provider

@@ -42,7 +42,7 @@ export function HelpPanel() {
       subsections: [
         {
           title: "Key Features",
-          content: "• Phase-based workflow prevents scattered AI conversations\n• Multi-provider AI (Gemini + Anthropic Claude)\n• Artifact versioning tracks all generated code\n• Automated verification (lint, typecheck, test, build)\n• Snapshot & restore for project states\n• Git integration with auto-commit\n• Complete session audit trail"
+          content: "• Phase-based workflow prevents scattered AI conversations\n• Multi-provider AI (Gemini + Anthropic Claude + Ollama lokal)\n• Artifact versioning tracks all generated code — per phase\n• Automated verification (lint, typecheck, test, build)\n• Snapshot & restore for project states\n• Git integration with auto-commit on phase transition\n• Complete session audit trail"
         }
       ]
     },
@@ -54,7 +54,7 @@ export function HelpPanel() {
       subsections: [
         {
           title: "1. Configure AI Provider",
-          content: "Go to Settings → Choose provider (Gemini or Anthropic) → Enter API key → Test connection\n\nGet API keys:\n• Gemini: https://aistudio.google.com\n• Anthropic: https://console.anthropic.com"
+          content: "Go to Settings → Choose provider → Configure → Test connection\n\n● Google Gemini (free tier tersedia)\n  API key: https://aistudio.google.com\n\n● Anthropic Claude\n  API key: https://console.anthropic.com\n  ⚠️ Butuh API key khusus — bukan akun Claude.ai/subscription\n\n● Ollama (Local — gratis, offline)\n  Install: brew install ollama\n  Pull model: ollama pull qwen2.5\n  Jalankan: ollama serve\n  Base URL default: http://localhost:11434"
         },
         {
           title: "2. Create Workspace",
@@ -62,7 +62,7 @@ export function HelpPanel() {
         },
         {
           title: "3. Start Working",
-          content: "Begin in DISCUSS phase → Talk to AI about requirements → Move through phases → Ship your code"
+          content: "Begin in DISCUSS phase → Chat with AI → End Session → Konfirmasi pindah ke fase berikutnya → Ulangi sampai Ship\n\nPhase rail di atas bisa diklik:\n• Fase selesai (hijau) → klik untuk kembali\n• Fase berikutnya (abu-abu dengan ring) → klik untuk maju\n• Fase belum tiba → disabled"
         }
       ]
     },
@@ -102,11 +102,15 @@ export function HelpPanel() {
       subsections: [
         {
           title: "How to Chat",
-          content: "• Type your message in the input box\n• Press Enter to send (Shift+Enter for new line)\n• AI responds based on current phase context\n• All conversations are saved to database"
+          content: "• Ketik pesan di input box\n• Enter untuk kirim, Shift+Enter untuk baris baru\n• AI merespons sesuai konteks fase saat ini\n• Semua percakapan tersimpan di database"
+        },
+        {
+          title: "End Session & Pindah Fase",
+          content: "Setelah selesai diskusi di satu fase:\n1. Klik tombol 'End Session' (ikon logout) di pojok kanan chat\n2. AI otomatis membuat ringkasan percakapan\n3. Ringkasan disimpan ke STATE.md dan {fase}-summary.md\n4. Muncul banner: 'Lanjut ke [fase berikutnya]?'\n5. Klik tombol → fase berpindah, chat reset, konteks baru dimuat\n\nAlternatif: klik langsung fase berikutnya di phase rail atas"
         },
         {
           title: "Tips for Better Results",
-          content: "• Be specific about requirements\n• Ask for clarification when needed\n• Request code in small increments\n• Review AI suggestions before implementing\n• Iterate until you're satisfied"
+          content: "• Spesifik dalam permintaan\n• Minta klarifikasi jika perlu\n• Request code bertahap (satu komponen)\n• Review saran AI sebelum implementasi\n• Gunakan konteks dari fase sebelumnya"
         }
       ]
     },
@@ -114,11 +118,11 @@ export function HelpPanel() {
       id: "artifacts",
       title: "Managing Artifacts",
       icon: <FileText className="h-5 w-5" />,
-      content: "Artifacts are AI-generated content saved for reference.",
+      content: "Artifacts are AI-generated content saved for reference. Setiap fase memiliki artifaknya sendiri.",
       subsections: [
         {
-          title: "Viewing Artifacts",
-          content: "Open Artifacts panel → See all generated content → Search by filename or content → Filter by phase → Click to view details"
+          title: "Viewing & Filtering Artifacts",
+          content: "Buka panel Artifacts → Filter by fase menggunakan pill di atas daftar:\nAll | discuss | plan | execute | verify | ship | state | context\n\n• {fase}-summary.md dibuat otomatis saat End Session\n• STATE.md berisi ringkasan sesi terbaru\n• Cari artifact by filename atau konten via search box"
         },
         {
           title: "Version History",
@@ -198,15 +202,19 @@ export function HelpPanel() {
       subsections: [
         {
           title: "Google Gemini",
-          content: "Fast and efficient for most tasks\nModels: gemini-2.0-flash, gemini-2.5-pro\nBest for: Rapid prototyping, quick iterations\nAPI key: https://aistudio.google.com"
+          content: "Cepat & efisien. Free tier tersedia.\nModel: gemini-2.0-flash, gemini-2.5-pro, gemini-2.5-flash\nCocok untuk: prototyping cepat\nAPI key: https://aistudio.google.com"
         },
         {
           title: "Anthropic Claude",
-          content: "High quality, best for complex reasoning\nModels: claude-sonnet-4-5, claude-opus-4-5\nBest for: Complex tasks, detailed planning\nAPI key: https://console.anthropic.com"
+          content: "Kualitas tinggi, reasoning kompleks.\nModel: claude-sonnet-4-6, claude-opus-4-7, claude-haiku-4-5\nCocok untuk: planning detail, kode kompleks\nAPI key: https://console.anthropic.com\n⚠️ Butuh top-up kredit API terpisah dari subscription Claude.ai"
+        },
+        {
+          title: "Ollama (Local LLM)",
+          content: "Jalankan LLM di komputer sendiri — gratis & offline.\nModel populer: qwen2.5, deepseek-r1, llama3.2\n\nSetup:\n1. brew install ollama\n2. ollama pull qwen2.5\n3. ollama serve\n4. Di Settings: pilih 'Ollama (Local)', Base URL: http://localhost:11434\n5. Klik Refresh untuk load daftar model\n\nModel disimpan di: ~/.ollama/models"
         },
         {
           title: "Switching Providers",
-          content: "Settings → Provider dropdown → Select provider → Model dropdown → Choose model → Enter API key → Test connection → Save"
+          content: "Settings → Provider dropdown → pilih provider\n• Gemini/Anthropic: masukkan API key, klik Test\n• Ollama: isi Base URL, klik Refresh untuk load model\n→ pilih model → Save"
         }
       ]
     },
@@ -230,7 +238,15 @@ export function HelpPanel() {
         },
         {
           title: "Artifacts Not Appearing",
-          content: "1. Check if AI generated content\n2. Refresh Artifacts panel\n3. Re-ask AI to generate\n4. Check Terminal for errors"
+          content: "1. Cek filter fase — mungkin ter-filter ke fase lain\n2. Klik 'All' di filter pill untuk lihat semua\n3. Cek apakah AI sudah generate konten\n4. Cek Terminal untuk error"
+        },
+        {
+          title: "Ollama Tidak Terhubung",
+          content: "1. Pastikan Ollama berjalan: ollama serve\n2. Cek Base URL di Settings (default: http://localhost:11434)\n3. Klik Refresh untuk reload daftar model\n4. Cek model sudah di-pull: ollama list\n5. Jika tidak ada model: ollama pull qwen2.5"
+        },
+        {
+          title: "Workspace Gagal Dibuat",
+          content: "1. Folder yang sama sudah dipakai workspace lain → pilih folder berbeda\n2. Tidak punya akses tulis ke folder → pilih folder lain\n3. Pesan error ditampilkan di dalam wizard (banner merah)"
         }
       ]
     },
