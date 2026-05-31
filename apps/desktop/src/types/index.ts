@@ -6,8 +6,27 @@ export interface Workspace {
   path: string;
   template?: string;
   currentPhase: WorkflowPhase;
+  governanceLevel: "lenient" | "standard" | "strict";
   createdAt: Date;
   updatedAt: Date;
+}
+
+export type HardStopCategory =
+  | "workspace_delete"
+  | "artifact_delete"
+  | "phase_transition"
+  | "credentials";
+
+export interface ApprovalRequest {
+  id: string;
+  workspaceId: string;
+  operation: string;
+  category: HardStopCategory;
+  details: string;
+  status: "pending" | "approved" | "denied";
+  createdAt: string;
+  resolvedAt?: string;
+  reason?: string;
 }
 
 export interface Artifact {

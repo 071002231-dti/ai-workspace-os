@@ -461,3 +461,60 @@ pub async fn invoke_ai(
 
     Ok(response.content)
 }
+
+#[tauri::command]
+pub fn save_conversation(
+    db: State<Database>,
+    workspace_id: String,
+    phase: String,
+    messages: String,
+) -> Result<(), String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let now = Utc::now().to_rfc3339();
+
+    let existing_id: Option<String> = conn
+        .query_row(
+            "SELECT id FROM ai_conversations WHERE workspace_id = ?1 AND phase = ?2 ORDER BY updated_at DESC LIMIT 1",
+            params![workspace_id, phase],
+            |row| row.get(0),
+        )
+        .ok();
+
+    if let Some(id) = existing_id {
+        conn.execute(
+            "UPDATE ai_conversations SET messages = ?1, updated_at = ?2 WHERE id = ?3",
+            params![messages, now, id],
+        )
+        .map_err(|e| e.to_string())?;
+    } else {
+        use uuid::Uuid;
+        let id = Uuid::new_v4().to_string();
+        conn.execute(
+            "INSERT INTO ai_conversations (id, workspace_id, phase, messages, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![id, workspace_id, phase, messages, now, now],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_conversation(
+    db: State<Database>,
+    workspace_id: String,
+    phase: String,
+) -> Result<Option<String>, String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+
+    let messages: Option<String> = conn
+        .query_row(
+            "SELECT messages FROM ai_conversations WHERE workspace_id = ?1 AND phase = ?2 ORDER BY updated_at DESC LIMIT 1",
+            params![workspace_id, phase],
+            |row| row.get(0),
+        )
+        .ok();
+
+    Ok(messages)
+}

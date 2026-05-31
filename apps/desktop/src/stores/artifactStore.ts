@@ -21,6 +21,7 @@ interface ArtifactState {
   selectArtifact: (artifact: Artifact | null) => void;
   searchArtifacts: (workspaceId: string, query: string) => Promise<void>;
   saveArtifact: (artifact: Partial<Artifact>) => Promise<Artifact>;
+  deleteArtifact: (artifactId: string) => Promise<void>;
   clearSearch: () => void;
 }
 
@@ -90,6 +91,25 @@ export const useArtifactStore = create<ArtifactState>((set) => ({
     } catch (error) {
       set({
         error: error instanceof Error ? error.message : "Failed to save artifact",
+        isLoading: false,
+      });
+      throw error;
+    }
+  },
+
+  deleteArtifact: async (artifactId: string) => {
+    try {
+      set({ isLoading: true, error: null });
+      await invoke("delete_artifact", { artifactId });
+      set((state) => ({
+        artifacts: state.artifacts.filter((a) => a.id !== artifactId),
+        selectedArtifact:
+          state.selectedArtifact?.id === artifactId ? null : state.selectedArtifact,
+        isLoading: false,
+      }));
+    } catch (error) {
+      set({
+        error: error instanceof Error ? error.message : "Failed to delete artifact",
         isLoading: false,
       });
       throw error;

@@ -82,7 +82,7 @@ export function CreateWorkspaceWizard({ onClose }: Props) {
     if (!name.trim() || !path.trim()) return;
     setCreateError(null);
     try {
-      await createWorkspace(name.trim(), path.trim(), selectedTemplate?.id);
+      await createWorkspace(name.trim(), path.trim(), selectedTemplate?.id, governance);
       onClose();
     } catch (e) {
       const msg = e instanceof Error ? e.message : typeof e === "string" ? e : JSON.stringify(e);

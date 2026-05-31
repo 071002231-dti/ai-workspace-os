@@ -3,6 +3,7 @@ use chrono::Utc;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json;
+use std::collections::HashMap;
 use tauri::State;
 use uuid::Uuid;
 
@@ -24,6 +25,8 @@ pub struct SnapshotState {
     pub phase: String,
     pub artifact_ids: Vec<String>,
     pub session_id: Option<String>,
+    #[serde(default)]
+    pub artifact_versions: HashMap<String, String>, // artifact_id → version_id at snapshot time
 }
 
 #[tauri::command]
@@ -59,11 +62,30 @@ pub fn create_snapshot(
         )
         .ok();
 
+    // Capture current content of each artifact as snapshot-time versions
+    let mut artifact_version_map: HashMap<String, String> = HashMap::new();
+    for artifact_id in &artifact_ids {
+        if let Ok(content) = conn.query_row(
+            "SELECT content FROM artifacts WHERE id = ?1",
+            params![artifact_id],
+            |r| r.get::<_, String>(0),
+        ) {
+            let vid = Uuid::new_v4().to_string();
+            conn.execute(
+                "INSERT INTO artifact_versions (id, artifact_id, content, created_by, created_at) VALUES (?1,?2,?3,?4,?5)",
+                params![vid, artifact_id, content, format!("snapshot:{}", id), now],
+            )
+            .map_err(|e| e.to_string())?;
+            artifact_version_map.insert(artifact_id.clone(), vid);
+        }
+    }
+
     // Build state object
     let state_obj = SnapshotState {
         phase,
         artifact_ids,
         session_id,
+        artifact_versions: artifact_version_map,
     };
     let state_json = serde_json::to_string(&state_obj).map_err(|e| e.to_string())?;
 
@@ -155,6 +177,38 @@ pub fn restore_snapshot(
         params![state.phase, now, snapshot.workspace_id],
     )
     .map_err(|e| e.to_string())?;
+
+    // Restore each artifact to its snapshot-time content
+    for (artifact_id, version_id) in &state.artifact_versions {
+        let content: Option<String> = conn
+            .query_row(
+                "SELECT content FROM artifact_versions WHERE id = ?1 AND artifact_id = ?2",
+                params![version_id, artifact_id],
+                |r| r.get(0),
+            )
+            .ok();
+
+        if let Some(content) = content {
+            // Preserve current state as a pre-restore version for undo
+            if let Ok(old) = conn.query_row(
+                "SELECT content FROM artifacts WHERE id = ?1",
+                params![artifact_id],
+                |r| r.get::<_, String>(0),
+            ) {
+                let vid = Uuid::new_v4().to_string();
+                conn.execute(
+                    "INSERT INTO artifact_versions (id, artifact_id, content, created_by, created_at) VALUES (?1,?2,?3,?4,?5)",
+                    params![vid, artifact_id, old, "pre-restore", now],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            conn.execute(
+                "UPDATE artifacts SET content = ?1, updated_at = ?2 WHERE id = ?3",
+                params![content, now, artifact_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
 
     Ok(state)
 }

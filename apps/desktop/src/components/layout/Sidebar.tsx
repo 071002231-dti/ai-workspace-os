@@ -9,6 +9,8 @@ import {
   History,
   MessageSquare,
   HelpCircle,
+  Bot,
+  Shield,
 } from "lucide-react";
 import { useUIStore } from "@/stores/uiStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -19,15 +21,17 @@ interface NavItem {
   id: string;
   label: string;
   icon: React.ElementType;
-  panel: "dashboard" | "artifacts" | "planning" | "verification" | "sessions" | "chat" | "settings" | "help";
+  panel: "dashboard" | "artifacts" | "planning" | "verification" | "sessions" | "agents" | "chat" | "settings" | "help" | "governance";
 }
 
 const navItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, panel: "dashboard" },
   { id: "chat", label: "AI Chat", icon: MessageSquare, panel: "chat" },
+  { id: "agents", label: "Agents", icon: Bot, panel: "agents" },
   { id: "artifacts", label: "Artifacts", icon: FileText, panel: "artifacts" },
   { id: "planning", label: "Planning", icon: CheckSquare, panel: "planning" },
   { id: "sessions", label: "Sessions", icon: History, panel: "sessions" },
+  { id: "governance", label: "Governance", icon: Shield, panel: "governance" },
 ];
 
 export function Sidebar() {

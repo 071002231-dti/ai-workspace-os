@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { useAIProviderStore } from "@/stores/aiProviderStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useArtifactStore } from "@/stores/artifactStore";
@@ -52,7 +53,6 @@ export function ChatPanel() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isEndingSession, setIsEndingSession] = useState(false);
-  const [contextLoaded, setContextLoaded] = useState(false);
   const [sessionEnded, setSessionEnded] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -60,16 +60,30 @@ export function ChatPanel() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Load context from STATE.md + CONTEXT.md on mount
+  // Load conversation + context when workspace or phase changes
   useEffect(() => {
-    if (!currentWorkspace || contextLoaded) return;
-    loadContext();
-  }, [currentWorkspace?.id]);
+    if (!currentWorkspace) return;
+    setMessages([]);
+    loadConversationAndContext();
+  }, [currentWorkspace?.id, currentPhase]);
 
-  const loadContext = async () => {
+  const loadConversationAndContext = async () => {
     if (!currentWorkspace) return;
     await loadArtifacts(currentWorkspace.id);
-    setContextLoaded(true);
+
+    // Restore persisted conversation from DB
+    try {
+      const saved = await tauriInvoke<string | null>("get_conversation", {
+        workspaceId: currentWorkspace.id,
+        phase: currentPhase,
+      });
+      if (saved) {
+        const parsed = JSON.parse(saved) as Message[];
+        setMessages(parsed);
+      }
+    } catch {
+      // No persisted conversation — start fresh
+    }
   };
 
   // Build system prompt with artifact context
@@ -77,9 +91,9 @@ export function ChatPanel() {
     const stateArtifact = artifacts.find(
       (a) => a.name === "STATE.md" || a.path?.endsWith("STATE.md")
     );
-    const contextArtifact = artifacts.find(
-      (a) => a.name === "CONTEXT.md" || a.path?.endsWith("CONTEXT.md")
-    );
+    const contextArtifact =
+      artifacts.find((a) => a.path === `${currentPhase}/CONTEXT.md`) ??
+      artifacts.find((a) => a.name === "CONTEXT.md" || a.path?.endsWith("CONTEXT.md"));
 
     const stateContent = stateArtifact?.content ?? "";
     const contextContent = contextArtifact?.content ?? "";
@@ -121,6 +135,15 @@ Be concise, actionable, and technical.`;
     setMessages(history);
     setInput("");
 
+    // Persist user message immediately so it survives API errors
+    if (currentWorkspace) {
+      tauriInvoke("save_conversation", {
+        workspaceId: currentWorkspace.id,
+        phase: currentPhase,
+        messages: JSON.stringify(history),
+      }).catch(() => {});
+    }
+
     try {
       const apiMessages: ChatMessage[] = history.map((m) => ({
         role: m.role,
@@ -134,15 +157,23 @@ Be concise, actionable, and technical.`;
         currentPhase
       );
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: response,
-          timestamp: new Date().toISOString(),
-        },
-      ]);
+      const assistantMsg: Message = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: response,
+        timestamp: new Date().toISOString(),
+      };
+      const updatedMessages = [...history, assistantMsg];
+      setMessages(updatedMessages);
+
+      // Persist conversation to DB (best-effort, non-blocking)
+      if (currentWorkspace) {
+        tauriInvoke("save_conversation", {
+          workspaceId: currentWorkspace.id,
+          phase: currentPhase,
+          messages: JSON.stringify(updatedMessages),
+        }).catch(() => {});
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -224,16 +255,13 @@ Be concise, actionable, and technical.`;
     if (!next) return;
     setSessionEnded(false);
     await setCurrentPhase(next);
-    setMessages([]);
-    setContextLoaded(false);
-    loadContext();
+    // useEffect on currentPhase will reset messages + load new phase conversation
   };
 
   const handleNewSession = () => {
     setMessages([]);
-    setContextLoaded(false);
     setSessionEnded(false);
-    loadContext();
+    loadConversationAndContext();
     addEntry("system", "New session started — context reloaded", "chat");
   };
 

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-type PanelId = "dashboard" | "artifacts" | "planning" | "verification" | "sessions" | "snapshots" | "ship" | "chat" | "settings" | "help";
+type PanelId = "dashboard" | "artifacts" | "planning" | "verification" | "sessions" | "snapshots" | "ship" | "chat" | "agents" | "settings" | "help" | "governance";
 
 interface UIState {
   sidebarCollapsed: boolean;

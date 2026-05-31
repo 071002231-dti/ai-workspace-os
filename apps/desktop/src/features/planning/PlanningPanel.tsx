@@ -1,8 +1,12 @@
+import { useEffect } from "react";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useArtifactStore } from "@/stores/artifactStore";
+import { useSessionStore } from "@/stores/sessionStore";
+import { useUIStore } from "@/stores/uiStore";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { cn } from "@/lib/utils";
-import type { WorkflowPhase } from "@/types";
+import { cn, formatDate } from "@/lib/utils";
+import type { WorkflowPhase, Artifact } from "@/types";
 import {
   MessageSquare,
   FileText,
@@ -10,59 +14,98 @@ import {
   CheckCircle,
   Rocket,
   ArrowRight,
+  Plus,
+  ExternalLink,
+  Clock,
+  History,
 } from "lucide-react";
 
 const phaseConfig: Record<
   WorkflowPhase,
-  { icon: React.ElementType; color: string; description: string }
+  { icon: React.ElementType; color: string; description: string; artifactName: string }
 > = {
   discuss: {
     icon: MessageSquare,
     color: "text-blue-500",
     description: "Define objectives, constraints, and requirements",
+    artifactName: "DISCUSS.md",
   },
   plan: {
     icon: FileText,
     color: "text-purple-500",
     description: "Create implementation plan with risks and research",
+    artifactName: "PLAN.md",
   },
   execute: {
     icon: Play,
     color: "text-orange-500",
     description: "Run subagents to implement tasks",
+    artifactName: "EXECUTE.md",
   },
   verify: {
     icon: CheckCircle,
     color: "text-green-500",
     description: "Run lint, tests, build, and UX checks",
+    artifactName: "VERIFY.md",
   },
   ship: {
     icon: Rocket,
     color: "text-red-500",
     description: "Human approval and git checkpoint",
+    artifactName: "SHIP.md",
   },
 };
 
 const phases: WorkflowPhase[] = ["discuss", "plan", "execute", "verify", "ship"];
 
 export function PlanningPanel() {
-  const { currentPhase, setCurrentPhase } = useWorkspaceStore();
+  const { currentWorkspace, currentPhase, setCurrentPhase } = useWorkspaceStore();
+  const { artifacts, loadArtifacts, selectArtifact, saveArtifact } = useArtifactStore();
+  const { sessions, loadSessions } = useSessionStore();
+  const { setActivePanel } = useUIStore();
 
   const currentIndex = phases.indexOf(currentPhase);
-
   const canAdvance = currentIndex < phases.length - 1;
   const canGoBack = currentIndex > 0;
 
-  const handleAdvance = () => {
-    if (canAdvance) {
-      setCurrentPhase(phases[currentIndex + 1]);
+  useEffect(() => {
+    if (currentWorkspace?.id) {
+      loadArtifacts(currentWorkspace.id);
+      loadSessions(currentWorkspace.id);
     }
+  }, [currentWorkspace?.id, loadArtifacts, loadSessions]);
+
+  const getPhaseArtifacts = (phase: WorkflowPhase) =>
+    artifacts.filter((a) => a.type === phase);
+
+  const getPhaseSessions = (phase: WorkflowPhase) =>
+    sessions.filter((s) => s.phase === phase);
+
+  const handleOpenArtifact = (artifact: Artifact) => {
+    selectArtifact(artifact);
+    setActivePanel("artifacts");
+  };
+
+  const handleCreateArtifact = async (phase: WorkflowPhase) => {
+    if (!currentWorkspace) return;
+    const config = phaseConfig[phase];
+    const artifact = await saveArtifact({
+      workspaceId: currentWorkspace.id,
+      name: config.artifactName,
+      type: phase,
+      path: config.artifactName,
+      content: `# ${config.artifactName.replace(".md", "")}\n\n`,
+    });
+    selectArtifact(artifact);
+    setActivePanel("artifacts");
+  };
+
+  const handleAdvance = () => {
+    if (canAdvance) setCurrentPhase(phases[currentIndex + 1]);
   };
 
   const handleGoBack = () => {
-    if (canGoBack) {
-      setCurrentPhase(phases[currentIndex - 1]);
-    }
+    if (canGoBack) setCurrentPhase(phases[currentIndex - 1]);
   };
 
   return (
@@ -88,6 +131,8 @@ export function PlanningPanel() {
           const isActive = phase === currentPhase;
           const isCompleted = index < currentIndex;
           const isPending = index > currentIndex;
+          const phaseArtifacts = getPhaseArtifacts(phase);
+          const phaseSessions = getPhaseSessions(phase);
 
           return (
             <Card
@@ -117,9 +162,23 @@ export function PlanningPanel() {
                 </div>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-muted-foreground mb-3">
                   {config.description}
                 </p>
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  {phaseArtifacts.length > 0 && (
+                    <span className="flex items-center gap-1">
+                      <FileText className="h-3 w-3" />
+                      {phaseArtifacts.length} artifact{phaseArtifacts.length !== 1 ? "s" : ""}
+                    </span>
+                  )}
+                  {phaseSessions.length > 0 && (
+                    <span className="flex items-center gap-1">
+                      <History className="h-3 w-3" />
+                      {phaseSessions.length} session{phaseSessions.length !== 1 ? "s" : ""}
+                    </span>
+                  )}
+                </div>
               </CardContent>
             </Card>
           );
@@ -129,107 +188,113 @@ export function PlanningPanel() {
       {/* Current Phase Details */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            {(() => {
-              const Icon = phaseConfig[currentPhase].icon;
-              return <Icon className={cn("h-5 w-5", phaseConfig[currentPhase].color)} />;
-            })()}
-            <span className="capitalize">{currentPhase} Phase</span>
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              {(() => {
+                const Icon = phaseConfig[currentPhase].icon;
+                return <Icon className={cn("h-5 w-5", phaseConfig[currentPhase].color)} />;
+              })()}
+              <span className="capitalize">{currentPhase} Phase</span>
+            </CardTitle>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => handleCreateArtifact(currentPhase)}
+            >
+              <Plus className="mr-1 h-3 w-3" />
+              New {phaseConfig[currentPhase].artifactName}
+            </Button>
+          </div>
         </CardHeader>
-        <CardContent>
-          <PhaseContent phase={currentPhase} />
+        <CardContent className="space-y-4">
+          {/* Artifacts for current phase */}
+          <PhaseArtifacts
+            phase={currentPhase}
+            artifacts={getPhaseArtifacts(currentPhase)}
+            onOpen={handleOpenArtifact}
+          />
+
+          {/* Sessions for current phase */}
+          <PhaseSessions sessions={getPhaseSessions(currentPhase)} />
         </CardContent>
       </Card>
     </div>
   );
 }
 
-function PhaseContent({ phase }: { phase: WorkflowPhase }) {
-  switch (phase) {
-    case "discuss":
-      return (
-        <div className="space-y-4">
-          <p className="text-muted-foreground">
-            In this phase, define the objectives, constraints, and requirements for
-            your work session. The output will be saved as DISCUSS.md.
-          </p>
-          <div className="rounded-lg bg-muted p-4">
-            <h4 className="font-medium">Expected Outputs:</h4>
-            <ul className="mt-2 list-disc pl-4 text-sm text-muted-foreground">
-              <li>Clear objective statement</li>
-              <li>Constraints and limitations</li>
-              <li>Success criteria</li>
-              <li>Scope boundaries</li>
-            </ul>
-          </div>
-        </div>
-      );
-    case "plan":
-      return (
-        <div className="space-y-4">
-          <p className="text-muted-foreground">
-            Create a detailed implementation plan with task breakdown, risks, and
-            research findings. Outputs are PLAN.md and RESEARCH.md.
-          </p>
-          <div className="rounded-lg bg-muted p-4">
-            <h4 className="font-medium">Expected Outputs:</h4>
-            <ul className="mt-2 list-disc pl-4 text-sm text-muted-foreground">
-              <li>Task breakdown with dependencies</li>
-              <li>Risk assessment</li>
-              <li>Research findings</li>
-              <li>Architecture decisions</li>
-            </ul>
-          </div>
-        </div>
-      );
-    case "execute":
-      return (
-        <div className="space-y-4">
-          <p className="text-muted-foreground">
-            Execute tasks using isolated subagents. Each task runs in a fresh
-            context to prevent context rot.
-          </p>
-          <div className="rounded-lg bg-muted p-4">
-            <h4 className="font-medium">Execution Status:</h4>
-            <p className="mt-2 text-sm text-muted-foreground">
-              No tasks currently running. Start execution to see progress.
-            </p>
-          </div>
-        </div>
-      );
-    case "verify":
-      return (
-        <div className="space-y-4">
-          <p className="text-muted-foreground">
-            Run verification checks: lint, type checking, tests, and build. All
-            checks must pass before shipping.
-          </p>
-          <div className="rounded-lg bg-muted p-4">
-            <h4 className="font-medium">Verification Checks:</h4>
-            <ul className="mt-2 list-disc pl-4 text-sm text-muted-foreground">
-              <li>Lint check</li>
-              <li>Type check</li>
-              <li>Unit tests</li>
-              <li>Build verification</li>
-            </ul>
-          </div>
-        </div>
-      );
-    case "ship":
-      return (
-        <div className="space-y-4">
-          <p className="text-muted-foreground">
-            Review all changes, get human approval, and create a git checkpoint.
-            This phase requires explicit approval for completion.
-          </p>
-          <div className="rounded-lg bg-yellow-50 border border-yellow-200 p-4">
-            <h4 className="font-medium text-yellow-800">Approval Required</h4>
-            <p className="mt-2 text-sm text-yellow-700">
-              All changes must be reviewed and approved before shipping.
-            </p>
-          </div>
-        </div>
-      );
+function PhaseArtifacts({
+  phase,
+  artifacts,
+  onOpen,
+}: {
+  phase: WorkflowPhase;
+  artifacts: Artifact[];
+  onOpen: (artifact: Artifact) => void;
+}) {
+  if (artifacts.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+        No artifacts yet for <span className="capitalize">{phase}</span> phase.
+        Use the button above to create one.
+      </div>
+    );
   }
+
+  return (
+    <div className="space-y-2">
+      <h4 className="text-sm font-medium">Artifacts</h4>
+      {artifacts.map((artifact) => (
+        <div
+          key={artifact.id}
+          className="flex items-center justify-between rounded-lg border px-3 py-2 hover:bg-muted/50"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className="truncate text-sm font-medium">{artifact.name}</span>
+          </div>
+          <div className="flex items-center gap-3 shrink-0 ml-2">
+            <span className="text-xs text-muted-foreground">
+              {formatDate(new Date(artifact.updatedAt))}
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2"
+              onClick={() => onOpen(artifact)}
+            >
+              <ExternalLink className="h-3 w-3" />
+            </Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PhaseSessions({ sessions }: { sessions: { id: string; status: string; startedAt: string; endedAt?: string }[] }) {
+  if (sessions.length === 0) return null;
+
+  const activeSessions = sessions.filter((s) => s.status === "active");
+  const completedSessions = sessions.filter((s) => s.status === "completed");
+
+  return (
+    <div className="space-y-2">
+      <h4 className="text-sm font-medium">Sessions</h4>
+      <div className="flex items-center gap-4 rounded-lg bg-muted px-3 py-2 text-sm">
+        {activeSessions.length > 0 && (
+          <span className="flex items-center gap-1.5 text-primary">
+            <Clock className="h-3.5 w-3.5" />
+            {activeSessions.length} active
+          </span>
+        )}
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <CheckCircle className="h-3.5 w-3.5" />
+          {completedSessions.length} completed
+        </span>
+        <span className="text-muted-foreground">
+          {sessions.length} total
+        </span>
+      </div>
+    </div>
+  );
 }

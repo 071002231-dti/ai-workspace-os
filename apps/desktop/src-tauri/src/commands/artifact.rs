@@ -283,3 +283,12 @@ pub fn restore_artifact_version(
 
     get_artifact(db, artifact_id)
 }
+
+
+#[tauri::command]
+pub fn delete_artifact(db: State<Database>, artifact_id: String) -> Result<(), String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM artifacts WHERE id = ?1", params![artifact_id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}

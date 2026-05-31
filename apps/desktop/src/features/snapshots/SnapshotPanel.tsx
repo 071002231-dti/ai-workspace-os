@@ -3,6 +3,7 @@ import { Camera, RotateCcw, Trash2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { ConfirmationModal } from "@/components/ui/Dialog";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSnapshotStore } from "@/stores/snapshotStore";
 import { cn, formatDate } from "@/lib/utils";
@@ -12,6 +13,11 @@ export function SnapshotPanel() {
   const { snapshots, isLoading, loadSnapshots, createSnapshot, restoreSnapshot, deleteSnapshot } =
     useSnapshotStore();
   const [snapshotName, setSnapshotName] = useState("");
+  const [pendingAction, setPendingAction] = useState<{
+    type: "restore" | "delete";
+    id: string;
+    name: string;
+  } | null>(null);
 
   useEffect(() => {
     if (currentWorkspace?.id) {
@@ -30,24 +36,19 @@ export function SnapshotPanel() {
     }
   };
 
-  const handleRestore = async (snapshotId: string) => {
-    if (!confirm("Restore this snapshot? Current state will be lost.")) return;
-
+  const handleConfirm = async () => {
+    if (!pendingAction) return;
+    const { type, id } = pendingAction;
+    setPendingAction(null);
     try {
-      await restoreSnapshot(snapshotId);
-      window.location.reload(); // Reload to refresh workspace state
+      if (type === "restore") {
+        await restoreSnapshot(id);
+        window.location.reload();
+      } else {
+        await deleteSnapshot(id);
+      }
     } catch (error) {
-      console.error("Failed to restore snapshot:", error);
-    }
-  };
-
-  const handleDelete = async (snapshotId: string) => {
-    if (!confirm("Delete this snapshot? This cannot be undone.")) return;
-
-    try {
-      await deleteSnapshot(snapshotId);
-    } catch (error) {
-      console.error("Failed to delete snapshot:", error);
+      console.error(`Failed to ${type} snapshot:`, error);
     }
   };
 
@@ -61,6 +62,19 @@ export function SnapshotPanel() {
 
   return (
     <div className="space-y-6">
+      <ConfirmationModal
+        open={pendingAction !== null}
+        title={pendingAction?.type === "restore" ? "Restore Snapshot" : "Delete Snapshot"}
+        description={
+          pendingAction?.type === "restore"
+            ? `Restore "${pendingAction?.name}"? Current workspace state and artifact content will be overwritten.`
+            : `Delete "${pendingAction?.name}"? This cannot be undone.`
+        }
+        confirmLabel={pendingAction?.type === "restore" ? "Restore" : "Delete"}
+        destructive
+        onConfirm={handleConfirm}
+        onCancel={() => setPendingAction(null)}
+      />
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-bold">Snapshots</h2>
         <div className="flex gap-2">
@@ -117,7 +131,7 @@ export function SnapshotPanel() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => handleRestore(snapshot.id)}
+                      onClick={() => setPendingAction({ type: "restore", id: snapshot.id, name: snapshot.name })}
                       disabled={isLoading}
                     >
                       <RotateCcw className="mr-1 h-3 w-3" />
@@ -126,7 +140,7 @@ export function SnapshotPanel() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => handleDelete(snapshot.id)}
+                      onClick={() => setPendingAction({ type: "delete", id: snapshot.id, name: snapshot.name })}
                       disabled={isLoading}
                     >
                       <Trash2 className="mr-1 h-3 w-3" />

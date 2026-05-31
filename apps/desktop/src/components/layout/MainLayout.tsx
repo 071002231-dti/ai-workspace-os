@@ -3,6 +3,7 @@ import { Sidebar } from "./Sidebar";
 import { PhaseIndicator } from "./PhaseIndicator";
 import { Dashboard } from "./Dashboard";
 import { TerminalPanel } from "@/features/terminal/TerminalPanel";
+import { ApprovalModal } from "@/components/ui/ApprovalModal";
 import { useUIStore } from "@/stores/uiStore";
 import { cn } from "@/lib/utils";
 
@@ -12,6 +13,7 @@ export function MainLayout() {
 
   return (
     <div className="flex h-screen bg-background">
+      <ApprovalModal />
       <Sidebar />
       <div
         className={cn(

@@ -23,6 +23,7 @@ pub struct Workspace {
     pub path: String,
     pub template: Option<String>,
     pub current_phase: String,
+    pub governance_level: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -42,7 +43,7 @@ pub fn list_workspaces(db: State<Database>) -> Result<Vec<Workspace>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
-            "SELECT id, name, path, template, current_phase, created_at, updated_at
+            "SELECT id, name, path, template, current_phase, COALESCE(governance_level, 'standard'), created_at, updated_at
              FROM workspaces ORDER BY updated_at DESC",
         )
         .map_err(|e| e.to_string())?;
@@ -55,8 +56,9 @@ pub fn list_workspaces(db: State<Database>) -> Result<Vec<Workspace>, String> {
                 path: row.get(2)?,
                 template: row.get(3)?,
                 current_phase: row.get(4)?,
-                created_at: row.get(5)?,
-                updated_at: row.get(6)?,
+                governance_level: row.get(5)?,
+                created_at: row.get(6)?,
+                updated_at: row.get(7)?,
             })
         })
         .map_err(|e| e.to_string())?
@@ -72,12 +74,14 @@ pub fn create_workspace(
     name: String,
     path: String,
     template: Option<String>,
+    governance_level: Option<String>,
 ) -> Result<Workspace, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
     let id = Uuid::new_v4().to_string();
     let now = Utc::now().to_rfc3339();
     let current_phase = "discuss".to_string();
+    let governance = governance_level.unwrap_or_else(|| "standard".to_string());
 
     // Check if path is already used by another workspace
     let path_taken: bool = conn
@@ -96,9 +100,9 @@ pub fn create_workspace(
     }
 
     conn.execute(
-        "INSERT INTO workspaces (id, name, path, template, current_phase, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![id, name, path, template, current_phase, now, now],
+        "INSERT INTO workspaces (id, name, path, template, current_phase, governance_level, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![id, name, path, template, current_phase, governance, now, now],
     )
     .map_err(|e| e.to_string())?;
 
@@ -123,6 +127,7 @@ pub fn create_workspace(
         path,
         template,
         current_phase,
+        governance_level: governance,
         created_at: now.clone(),
         updated_at: now,
     })
@@ -134,7 +139,7 @@ pub fn open_workspace(db: State<Database>, id: String) -> Result<Workspace, Stri
 
     let workspace = conn
         .query_row(
-            "SELECT id, name, path, template, current_phase, created_at, updated_at
+            "SELECT id, name, path, template, current_phase, COALESCE(governance_level, 'standard'), created_at, updated_at
              FROM workspaces WHERE id = ?1",
             params![id],
             |row| {
@@ -144,8 +149,9 @@ pub fn open_workspace(db: State<Database>, id: String) -> Result<Workspace, Stri
                     path: row.get(2)?,
                     template: row.get(3)?,
                     current_phase: row.get(4)?,
-                    created_at: row.get(5)?,
-                    updated_at: row.get(6)?,
+                    governance_level: row.get(5)?,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
                 })
             },
         )

@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { Search, FileText } from "lucide-react";
+import { Search, FileText, Trash2 } from "lucide-react";
 import { useArtifactStore } from "@/stores/artifactStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useApprovalStore } from "@/stores/approvalStore";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -21,8 +22,10 @@ export function ArtifactPanel() {
     loadArtifacts,
     selectArtifact,
     searchArtifacts,
+    deleteArtifact,
     clearSearch,
   } = useArtifactStore();
+  const { requestApproval } = useApprovalStore();
 
   const [localQuery, setLocalQuery] = useState("");
   const [phaseFilter, setPhaseFilter] = useState<PhaseFilter>("all");
@@ -39,6 +42,25 @@ export function ArtifactPanel() {
     } else {
       clearSearch();
     }
+  };
+
+  const handleDelete = async (e: React.MouseEvent, artifactId: string, artifactName: string) => {
+    e.stopPropagation();
+    if (!currentWorkspace) return;
+
+    const govLevel = currentWorkspace.governanceLevel ?? "standard";
+
+    if (govLevel !== "lenient") {
+      const approved = await requestApproval(
+        currentWorkspace.id,
+        `Delete artifact "${artifactName}"`,
+        "artifact_delete",
+        JSON.stringify({ artifactId, artifactName })
+      );
+      if (!approved) return;
+    }
+
+    await deleteArtifact(artifactId);
   };
 
   const baseArtifacts = searchQuery ? searchResults.map((r) => r.artifact) : artifacts;
@@ -102,13 +124,23 @@ export function ArtifactPanel() {
               >
                 <CardContent className="p-3">
                   <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2">
-                      <FileText className="h-4 w-4 text-primary" />
-                      <span className="font-medium">{artifact.name}</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="truncate font-medium">{artifact.name}</span>
                     </div>
-                    <span className="text-xs text-muted-foreground">
-                      {artifact.type}
-                    </span>
+                    <div className="flex items-center gap-1 shrink-0 ml-1">
+                      <span className="text-xs text-muted-foreground">
+                        {artifact.type}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                        onClick={(e) => handleDelete(e, artifact.id, artifact.name)}
+                      >
+                        <Trash2 className="h-3 w-3 text-muted-foreground hover:text-destructive" />
+                      </Button>
+                    </div>
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
                     {formatDate(artifact.updatedAt)}

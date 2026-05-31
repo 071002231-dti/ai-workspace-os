@@ -13,7 +13,7 @@ interface WorkspaceState {
   // Actions
   initialize: () => Promise<void>;
   loadWorkspaces: () => Promise<void>;
-  createWorkspace: (name: string, path: string, template?: string) => Promise<Workspace>;
+  createWorkspace: (name: string, path: string, template?: string, governanceLevel?: string) => Promise<Workspace>;
   openWorkspace: (id: string) => Promise<void>;
   closeWorkspace: () => void;
   deleteWorkspace: (id: string) => Promise<void>;
@@ -59,13 +59,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
-  createWorkspace: async (name: string, path: string, template?: string) => {
+  createWorkspace: async (name: string, path: string, template?: string, governanceLevel?: string) => {
     try {
       set({ isLoading: true, error: null });
       const workspace = await invoke<Workspace>("create_workspace", {
         name,
         path,
         template,
+        governanceLevel: governanceLevel ?? "standard",
       });
       set((state) => ({
         workspaces: [...state.workspaces, workspace],
@@ -164,6 +165,30 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const { useSessionStore } = await import("./sessionStore");
       const { startSession } = useSessionStore.getState();
       await startSession(currentWorkspace.id, phase);
+
+      // Auto-create CONTEXT.md for the new phase if it doesn't exist yet
+      try {
+        const { useArtifactStore } = await import("./artifactStore");
+        const { loadArtifacts } = useArtifactStore.getState();
+        await loadArtifacts(currentWorkspace.id);
+        const contextPath = `${phase}/CONTEXT.md`;
+        const contextExists = useArtifactStore.getState().artifacts.some((a) => a.path === contextPath);
+        if (!contextExists) {
+          await invoke("save_artifact", {
+            artifact: {
+              workspaceId: currentWorkspace.id,
+              name: "CONTEXT.md",
+              type: "context",
+              path: contextPath,
+              content: `# Context: ${phase} Phase\n\n_Add phase-specific preferences, constraints, and notes here._\n`,
+              metadata: JSON.stringify({ phase, autoCreated: true }),
+            },
+          });
+          await loadArtifacts(currentWorkspace.id);
+        }
+      } catch (contextError) {
+        console.warn("CONTEXT.md auto-creation failed:", contextError);
+      }
 
       set({ currentPhase: phase });
     } catch (error) {
