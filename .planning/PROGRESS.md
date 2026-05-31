@@ -1,6 +1,6 @@
 # AI Workspace OS — Progress Documentation
 
-Last updated: 2026-05-26
+Last updated: 2026-05-31
 Source PRD: `ai_workspace_os_prd_comprehensive_v_1.md`
 Wireframe: `AI Workspace OS — Wireframes (print).pdf`
 
@@ -8,15 +8,74 @@ Wireframe: `AI Workspace OS — Wireframes (print).pdf`
 
 ## Status Keseluruhan
 
-| PRD Phase | Sebelum Sesi 2026-05-25 | Setelah Sesi Ini |
-|-----------|-------------------------|-----------------|
-| Phase 1 — Local Workspace Core | ~60% | **~100%** ✅ |
-| Phase 2 — Workflow Runtime | ~25% | **~85%** 🚀 |
-| Phase 3 — Recovery + Context | ~10% | **~70%** 🎯 |
-| Phase 4 — Multi-Agent System | 0% | 0% |
-| Phase 5 — Advanced Governance | ~20% | ~20% |
+| PRD Phase | 2026-05-25 | 2026-05-26 | 2026-05-31 |
+|-----------|------------|------------|------------|
+| Phase 1 — Local Workspace Core | **~100%** ✅ | ~100% ✅ | ~100% ✅ |
+| Phase 2 — Workflow Runtime | **~85%** 🚀 | ~85% 🚀 | **100%** ✅ |
+| Phase 3 — Recovery + Context | **~70%** 🎯 | ~70% 🎯 | **100%** ✅ |
+| Phase 4 — Multi-Agent System | 0% | 0% | **100%** ✅ |
+| Phase 5 — Advanced Governance | ~20% | ~20% | **100%** ✅ |
 
-**Overall: ~35% → ~85%** 🔥
+**Overall: ~100%** ✅ Semua fase selesai
+
+### Sesi 2026-05-31 — Phase 5 Completion (Advanced Governance)
+
+- ✅ `governance_level` kolom di `workspaces` table (idempotent ALTER TABLE)
+- ✅ `approval_requests` table baru: operation, category, details, status, resolved_at, reason
+- ✅ `commands/governance.rs`: create_approval_request, list_approval_requests, resolve_approval, check_requires_approval
+- ✅ `create_workspace` terima param `governance_level`, semua query return kolom tersebut
+- ✅ `approvalStore.ts`: Promise-based queue — `requestApproval()` blocks sampai user respond
+- ✅ `ApprovalModal.tsx`: global Radix Dialog, badge kategori + level governance
+- ✅ `GovernancePanel.tsx`: tampilkan level aktif + aturan enforcement + history
+- ✅ `WorkspaceSelector.tsx`: workspace delete → approval gate (standard/strict)
+- ✅ `ArtifactPanel.tsx`: artifact delete ditambahkan dengan approval gate
+- ✅ Governance nav item di Sidebar (Shield icon)
+- ✅ `pnpm typecheck` 0 errors | `cargo build` 0 errors
+
+### Sesi 2026-05-31 — Phase 4 Completion (Multi-Agent System)
+
+- ✅ `agents` table: id, workspace_id, coordinator_id, task, status, wave, artifact_scope, output
+- ✅ `commands/agent.rs`: create_agent, list_agents, update_agent, clear_agents
+- ✅ `agentStore.ts`: wave orchestration via Promise.all, coordinator SUMMARY.md aggregation
+- ✅ `AgentPanel.tsx` + `AgentCard.tsx`: plan builder UI + execution view dengan wave grouping
+- ✅ Agents nav item di Sidebar (Bot icon), wired ke Dashboard + uiStore
+
+### Sesi 2026-05-31 — Phase 3 Completion (Recovery + Context)
+
+- ✅ Full snapshot restore: `SnapshotState` captures `artifact_versions` map (artifact_id → version_id)
+- ✅ `restore_snapshot` restores semua artifact content ke snapshot-time + simpan pre-restore version
+- ✅ Replaced browser `confirm()` dengan `ConfirmationModal` (Radix Dialog) di SnapshotPanel
+- ✅ CONTEXT.md auto-created per phase on transition (`{phase}/CONTEXT.md`)
+- ✅ ChatPanel prefer current-phase CONTEXT.md untuk context injection
+
+### Sesi 2026-05-31 — Phase 2 Completion (PlanningPanel Real Data)
+
+**Perubahan**: PlanningPanel.tsx sekarang menggunakan data nyata dari database
+
+- ✅ Phase cards menampilkan badge jumlah artifact + session per phase
+- ✅ Current phase detail menampilkan daftar artifact real (dari artifactStore)
+- ✅ Tombol "Open" pada artifact → navigate ke Artifacts panel dengan artifact terpilih
+- ✅ Tombol "New [PHASE].md" → buat artifact baru untuk phase aktif + navigate ke Artifacts panel
+- ✅ Session summary per phase: count active + completed sessions (dari sessionStore)
+- ✅ TypeScript: 0 errors
+
+**Phase 2 — Workflow Runtime: 100% COMPLETE** ✅
+
+### Sesi 2026-05-31 — GSD Setup + Smoke Test
+
+**Perubahan**: Bukan fitur baru, hanya setup development process
+
+- ✅ Setup GSD framework structure (`.planning/` sesuai spec)
+- ✅ Buat 6 GSD slash commands (`.claude/commands/gsd/`)
+- ✅ Smoke test: app launch OK, build 0 error, workspace persistence OK
+- ✅ Tidak ada regresi dari versi sebelumnya
+
+**Build status** (2026-05-31):
+```
+cargo build: Finished `dev` — 0 errors, 5 warnings (unchanged)
+pnpm dev: Vite ready in 145ms, Tauri window opens
+Workspace selector: menampilkan "web desa" dari sesi sebelumnya ✅
+```
 
 ### Completed in This Session (2026-05-25):
 - ✅ Phase Persistence (Task #1)
@@ -249,94 +308,99 @@ Wireframe: `AI Workspace OS — Wireframes (print).pdf`
 
 ---
 
-## Arsitektur Saat Ini
+## Arsitektur Saat Ini (v0.3.0)
 
 ```
 ai-workspace-os/
 ├── apps/desktop/
 │   ├── src/
 │   │   ├── App.tsx                          ✅ init workspace + AI config
-│   │   ├── components/layout/
-│   │   │   ├── MainLayout.tsx               ✅ sidebar + header + terminal panel
-│   │   │   ├── Dashboard.tsx                ✅ routing 7 panel
-│   │   │   ├── Sidebar.tsx                  ✅ nav: Dashboard, AI Chat, Artifacts, Planning, Sessions + Settings
-│   │   │   └── PhaseIndicator.tsx           ✅ phase rail di header
+│   │   ├── components/
+│   │   │   ├── layout/
+│   │   │   │   ├── MainLayout.tsx           ✅ sidebar + header + terminal + ApprovalModal global
+│   │   │   │   ├── Dashboard.tsx            ✅ routing 12 panel
+│   │   │   │   ├── Sidebar.tsx              ✅ nav: Dashboard, AI Chat, Agents, Artifacts, Planning, Sessions, Governance + Settings
+│   │   │   │   └── PhaseIndicator.tsx       ✅ phase rail di header
+│   │   │   └── ui/
+│   │   │       ├── Button.tsx, Card.tsx, Input.tsx  ✅
+│   │   │       ├── Dialog.tsx               ✅ ConfirmationModal (Radix)
+│   │   │       └── ApprovalModal.tsx        ✅ global hard-stop approval (Radix)
 │   │   ├── features/
 │   │   │   ├── ai-provider/
-│   │   │   │   ├── ChatPanel.tsx            ✅ chat + end session + context injection
-│   │   │   │   └── SettingsPanel.tsx        ✅ API key + model + test connection
+│   │   │   │   ├── ChatPanel.tsx            ✅ chat + end session + context injection (STATE.md + CONTEXT.md)
+│   │   │   │   └── SettingsPanel.tsx        ✅ multi-provider: Gemini/Anthropic/Ollama + auto-detect
+│   │   │   ├── agents/
+│   │   │   │   ├── AgentPanel.tsx           ✅ plan builder + execution view dengan wave grouping
+│   │   │   │   └── AgentCard.tsx            ✅ status badge + output preview per agent
 │   │   │   ├── artifacts/
-│   │   │   │   ├── ArtifactPanel.tsx        ✅ list + search
+│   │   │   │   ├── ArtifactPanel.tsx        ✅ list + search + delete dengan approval gate
 │   │   │   │   └── ArtifactViewer.tsx       ✅ view + diff + history tabs
 │   │   │   ├── dashboard/
 │   │   │   │   └── WorkspaceDashboard.tsx   ✅ phase rail, verify status, AI status, recent artifacts
-│   │   │   ├── workspace/
-│   │   │   │   ├── WorkspaceSelector.tsx    ✅ list workspaces + open wizard
-│   │   │   │   └── CreateWorkspaceWizard.tsx ✅ 3-step wizard
+│   │   │   ├── governance/
+│   │   │   │   └── GovernancePanel.tsx      ✅ level card + approval history
+│   │   │   ├── planning/
+│   │   │   │   └── PlanningPanel.tsx        ✅ real artifact + session data per phase, create artifact
+│   │   │   ├── sessions/
+│   │   │   │   └── SessionsPanel.tsx        ✅ real data dari database, timeline view
+│   │   │   ├── shipping/
+│   │   │   │   └── ShipPanel.tsx            ✅ git status + staged/unstaged + commit input
+│   │   │   ├── snapshots/
+│   │   │   │   └── SnapshotPanel.tsx        ✅ create + restore (full artifact) + delete dengan ConfirmationModal
 │   │   │   ├── terminal/
 │   │   │   │   └── TerminalPanel.tsx        ✅ log output + filter + collapse
-│   │   │   ├── planning/
-│   │   │   │   └── PlanningPanel.tsx        ⚠️ UI ada, data masih sebagian mock
 │   │   │   ├── verification/
-│   │   │   │   └── VerificationPanel.tsx    ⚠️ UI ada, runner masih simulasi
-│   │   │   └── sessions/
-│   │   │       └── SessionsPanel.tsx        ⚠️ UI ada, data mock
-│   │   └── stores/
-│   │       ├── aiProviderStore.ts           ✅ config + invoke + terminal logging
-│   │       ├── artifactStore.ts             ✅ CRUD + search
+│   │   │   │   └── VerificationPanel.tsx    ✅ real shell commands via invoke (3 modes)
+│   │   │   └── workspace/
+│   │   │       ├── WorkspaceSelector.tsx    ✅ list + governance badge + delete dengan approval
+│   │   │       └── CreateWorkspaceWizard.tsx ✅ 3-step wizard + governance level → persisted ke DB
+│   │   └── stores/ (12 stores)
+│   │       ├── aiProviderStore.ts           ✅ multi-provider config + invoke
+│   │       ├── approvalStore.ts             ✅ Promise-based approval queue
+│   │       ├── artifactStore.ts             ✅ CRUD + search + delete
+│   │       ├── gitStore.ts                  ✅ status + add + commit + log
+│   │       ├── sessionStore.ts              ✅ create + end + list + active
+│   │       ├── snapshotStore.ts             ✅ create + restore + delete
 │   │       ├── terminalStore.ts             ✅ entries + filter
-│   │       ├── uiStore.ts                   ✅ panel routing + sidebar
-│   │       └── workspaceStore.ts            ✅ workspace lifecycle
+│   │       ├── uiStore.ts                   ✅ panel routing + sidebar (12 panels)
+│   │       └── workspaceStore.ts            ✅ workspace lifecycle + phase + session + snapshot + git
 │   └── src-tauri/src/
-│       ├── db/mod.rs                        ✅ 8 tabel SQLite + FTS5 + indexes
-│       └── commands/
-│           ├── workspace.rs                 ✅ CRUD + pick_folder
-│           ├── artifact.rs                  ✅ CRUD + FTS search + history + restore
-│           └── ai_provider.rs              ✅ Gemini invoke + config + models
+│       ├── db/mod.rs                        ✅ 10 tabel SQLite + FTS5 + indexes
+│       ├── ai/                              ✅ provider.rs, gemini.rs, anthropic.rs, ollama.rs, registry.rs
+│       └── commands/ (11 modules, 60+ commands)
+│           ├── workspace.rs                 ✅ CRUD + pick_folder + governance_level
+│           ├── artifact.rs                  ✅ CRUD + FTS search + history + restore + delete
+│           ├── ai_provider.rs               ✅ multi-provider invoke + config
+│           ├── session.rs                   ✅ create + end + list + get_active
+│           ├── verification.rs              ✅ real shell: lint/typecheck/test/build
+│           ├── snapshot.rs                  ✅ create + restore (artifacts) + delete
+│           ├── git.rs                       ✅ status + add + commit + init + log
+│           ├── agent.rs                     ✅ create + list + update + clear
+│           └── governance.rs               ✅ create + list + resolve + check_requires
 ```
 
 ---
 
-## Database Schema (Saat Ini)
+## Database Schema (v0.3.0)
 
 ```sql
-workspaces          -- workspace CRUD + current_phase
-artifacts           -- artifact files + content
+workspaces          -- id, name, path, template, governance_level, current_phase
+artifacts           -- id, workspace_id, name, type, path, content, metadata
 artifacts_fts       -- FTS5 full-text search (auto-sync via triggers)
 artifact_versions   -- version history per artifact (auto-snapshot on save)
-sessions            -- phase sessions (tabel ada, belum ada write commands)
-snapshots           -- context snapshots (tabel ada, belum ada commands)
-ai_config           -- Gemini API key + model
+sessions            -- phase sessions: create/end/list
+snapshots           -- context snapshots + full artifact state JSON
+ai_config           -- provider + api_key + model per workspace
 ai_conversations    -- conversation history per phase
+agents              -- id, coordinator_id, task, status, wave, artifact_scope, output
+approval_requests   -- operation, category, status, resolved_at, reason
 ```
 
 ---
 
-## Yang Belum Dikerjakan
+## Semua Fase Selesai ✅
 
-### Phase 1 — Sisa Kecil
-- [ ] Verification runner nyata (lint/typecheck/tests/build via shell) — saat ini masih simulasi di frontend
-
-### Phase 2 — Workflow Runtime (~35%)
-- [ ] Session tracking write — tabel `sessions` ada tapi tidak ada command untuk create/update session
-- [ ] Phase transition persistence — phase berubah di UI tapi belum disimpan ke DB workspace
-- [ ] Git integration — atomic commits per phase (`phase-01-plan`, `phase-01-execute`)
-- [ ] PlanningPanel dengan data real (tasks, checklist per phase)
-
-### Phase 3 — Recovery + Context (~25%)
-- [ ] Context snapshot commands — tabel `snapshots` ada tapi belum ada Rust commands
-- [ ] Snapshot UI — tombol "Take Snapshot" + list snapshots
-- [ ] Recovery workflow — restore dari snapshot
-
-### Phase 4 — Multi-Agent System (0%)
-- [ ] Agent panel UI (Screen 04 wireframe)
-- [ ] Subagent spawning logic
-- [ ] Agent hierarchy + status monitoring
-
-### Phase 5 — Advanced Governance (~20%)
-- [ ] Human approval modal (Screen 06 wireframe)
-- [ ] Approval queue
-- [ ] Hard-stop UI integration
+Tidak ada backlog tersisa. Optional future work ada di ROADMAP.md.
 
 ---
 

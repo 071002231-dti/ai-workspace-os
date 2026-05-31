@@ -45,3 +45,7 @@ pnpm-debug.log*
 
 # OS
 Thumbs.db
+
+# Local planning and AI assistant configs
+.planning/
+.claude/

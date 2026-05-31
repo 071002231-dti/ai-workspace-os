@@ -39,6 +39,7 @@ pub fn run() {
             commands::artifact::save_artifact,
             commands::artifact::get_artifact_history,
             commands::artifact::restore_artifact_version,
+            commands::artifact::delete_artifact,
             commands::ai_provider::list_gemini_models,
             commands::ai_provider::set_gemini_config,
             commands::ai_provider::get_gemini_config,
@@ -66,6 +67,16 @@ pub fn run() {
             commands::git::git_commit,
             commands::git::git_init,
             commands::git::git_log,
+            commands::agent::create_agent,
+            commands::agent::list_agents,
+            commands::agent::update_agent,
+            commands::agent::clear_agents,
+            commands::governance::create_approval_request,
+            commands::governance::list_approval_requests,
+            commands::governance::resolve_approval,
+            commands::governance::check_requires_approval,
+            commands::ai_provider::save_conversation,
+            commands::ai_provider::get_conversation,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

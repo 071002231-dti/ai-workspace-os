@@ -156,6 +156,49 @@ impl Database {
             [],
         )?;
 
+        // Create agents table
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS agents (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                coordinator_id TEXT,
+                task TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                wave INTEGER NOT NULL DEFAULT 1,
+                artifact_scope TEXT,
+                output TEXT,
+                started_at TEXT,
+                ended_at TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+            )",
+            [],
+        )?;
+
+        // Add governance_level to workspaces if it doesn't exist yet (idempotent)
+        conn.execute(
+            "ALTER TABLE workspaces ADD COLUMN governance_level TEXT DEFAULT 'standard'",
+            [],
+        )
+        .ok();
+
+        // Create approval_requests table
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS approval_requests (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                operation TEXT NOT NULL,
+                category TEXT NOT NULL,
+                details TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL,
+                resolved_at TEXT,
+                reason TEXT,
+                FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+            )",
+            [],
+        )?;
+
         // Create indexes
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_artifacts_workspace ON artifacts(workspace_id)",
@@ -175,6 +218,14 @@ impl Database {
         )?;
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_artifact_versions_artifact ON artifact_versions(artifact_id)",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_agents_workspace ON agents(workspace_id)",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_approvals_workspace ON approval_requests(workspace_id)",
             [],
         )?;
 

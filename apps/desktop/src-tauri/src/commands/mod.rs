@@ -5,3 +5,5 @@ pub mod session;
 pub mod verification;
 pub mod snapshot;
 pub mod git;
+pub mod agent;
+pub mod governance;
